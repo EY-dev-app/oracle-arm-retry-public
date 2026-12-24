@@ -16,7 +16,7 @@ jobs:
   retry:
     if: ${{ github.ref == 'refs/heads/main' && github.actor == 'EY-dev-app' && (inputs.dry_run || vars.RETRY_ENABLED == 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,8 +35,11 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          deadline=$((SECONDS + 20400))
-          while (( SECONDS < deadline )); do
+          deadline=$((SECONDS + 1500))
+          cycle=0
+          while (( SECONDS < deadline && cycle < 3 )); do
+            cycle=$((cycle + 1))
+            echo "Starting profile cycle $cycle of 3."
             tmp=$(mktemp)
             if ! GITHUB_OUTPUT="$tmp" python -u retry.py; then
               rm -f "$tmp"
@@ -51,8 +54,8 @@ jobs:
                 exit 0 ;;
               rate_limited)
                 echo "Rate limited; cooling down for 30 minutes."
-                if (( SECONDS + 1800 >= deadline )); then break; fi
-                sleep 1800 ;;
+                sleep 1800
+                break ;;
               retry)
                 echo "Waiting 120 seconds before restarting profile cycle."
                 sleep 120 ;;
