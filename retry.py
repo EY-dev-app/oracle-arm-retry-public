@@ -5,7 +5,6 @@ import time
 import uuid
 
 import oci
-from requests.exceptions import RequestException
 
 SHAPE = "VM.Standard.A1.Flex"
 REGION = "eu-frankfurt-1"
@@ -147,7 +146,7 @@ if __name__ == "__main__":
             print("Transient OCI service error; HTTP status:", exc.status)
             output("retry")
             sys.exit(0)
-        if isinstance(exc, (RequestException, getattr(oci.exceptions, "RequestException", RequestException))):
+        if isinstance(exc, oci.exceptions.RequestException):
             print("Transient OCI request error; retrying later.")
             output("retry")
             sys.exit(0)
