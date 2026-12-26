@@ -31,15 +31,15 @@ jobs:
           OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
           OCI_API_PRIVATE_KEY: ${{ secrets.OCI_API_PRIVATE_KEY }}
           SSH_PUBLIC_KEY: ${{ secrets.SSH_PUBLIC_KEY }}
-          RETRY_UNTIL_UTC: "2026-12-31T20:59:59Z"
+          RETRY_UNTIL_UTC: "2027-03-31T20:59:59Z"
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
           deadline=$((SECONDS + 1500))
           cycle=0
-          while (( SECONDS < deadline && cycle < 3 )); do
+          while (( SECONDS < deadline && cycle < 4 )); do
             cycle=$((cycle + 1))
-            echo "Starting profile cycle $cycle of 3."
+            echo "Starting profile cycle $cycle of 4."
             tmp=$(mktemp)
             if ! GITHUB_OUTPUT="$tmp" python -u retry.py; then
               rm -f "$tmp"
@@ -65,8 +65,8 @@ jobs:
             esac
           done
           echo "result=retry" >> "$GITHUB_OUTPUT"
-      - name: Disable future attempts on success expiry or failure
-        if: ${{ always() && (steps.attempt.outputs.result == 'success' || steps.attempt.outputs.result == 'expired' || failure()) }}
+      - name: Disable future attempts on success expiry or explicit error
+        if: ${{ always() && (steps.attempt.outputs.result == 'success' || steps.attempt.outputs.result == 'expired' || steps.attempt.outputs.result == 'error') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/oracle-retry.yml/disable"
