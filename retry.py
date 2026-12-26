@@ -5,6 +5,7 @@ import time
 import uuid
 
 import oci
+from requests.exceptions import RequestException
 
 SHAPE = "VM.Standard.A1.Flex"
 REGION = "eu-frankfurt-1"
@@ -24,7 +25,7 @@ def main():
     if dt.datetime.now(dt.timezone.utc) >= end:
         output("expired")
         return
-    profiles = [(2, 12), (2, 8), (2, 6), (1, 12)]
+    profiles = [(2, 12), (2, 8), (2, 6)]
     indices = range(len(profiles))
     config = dict(user=os.environ["OCI_USER"], tenancy=os.environ["OCI_TENANCY"],
                   fingerprint=os.environ["OCI_FINGERPRINT"], region=REGION,
@@ -141,6 +142,14 @@ if __name__ == "__main__":
         if isinstance(exc, oci.exceptions.ServiceError) and exc.status == 429:
             print("OCI rate limited during preflight; ending this run.")
             output("rate_limited")
+            sys.exit(0)
+        if isinstance(exc, oci.exceptions.ServiceError) and exc.status >= 500:
+            print("Transient OCI service error; HTTP status:", exc.status)
+            output("retry")
+            sys.exit(0)
+        if isinstance(exc, (RequestException, getattr(oci.exceptions, "RequestException", RequestException))):
+            print("Transient OCI request error; retrying later.")
+            output("retry")
             sys.exit(0)
         # Avoid dumping configuration or credentials into logs.
         if isinstance(exc, oci.exceptions.ServiceError):
