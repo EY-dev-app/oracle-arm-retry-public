@@ -35,11 +35,8 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          deadline=$((SECONDS + 1500))
-          cycle=0
-          while (( SECONDS < deadline && cycle < 4 )); do
-            cycle=$((cycle + 1))
-            echo "Starting profile cycle $cycle of 4."
+          export RUN_DEADLINE=$(( $(date +%s) + 1500 ))
+          while (( $(date +%s) < RUN_DEADLINE )); do
             tmp=$(mktemp)
             if ! GITHUB_OUTPUT="$tmp" python -u retry.py; then
               rm -f "$tmp"
@@ -57,7 +54,9 @@ jobs:
                 sleep 1800
                 break ;;
               retry)
-                echo "Waiting 120 seconds before restarting profile cycle."
+                break ;;
+              transient)
+                echo "Temporary error; waiting 120 seconds before restarting."
                 sleep 120 ;;
               *)
                 echo "result=error" >> "$GITHUB_OUTPUT"
