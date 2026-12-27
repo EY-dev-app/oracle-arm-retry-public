@@ -12,6 +12,7 @@ NAME = "BTR-Server"
 TAG = "btr-arm-retry"
 NO_RETRY = oci.retry.NoneRetryStrategy()
 CYCLES = 4
+AD_DELAY_SECONDS = 15
 
 def output(value):
     with open(os.environ["GITHUB_OUTPUT"], "a") as f:
@@ -112,12 +113,17 @@ def main():
             if os.environ.get("DRY_RUN") == "true":
                 print("Dry run passed: selected profile, 50 GB balanced boot volume, existing Frankfurt network.")
                 continue
+            ad_attempted = False
             for ad in ads:
                 if micro and not any(s.shape == shape for s in all_pages(compute.list_shapes, compartment, availability_domain=ad, image_id=image.id)):
                     continue
+                if ad_attempted:
+                    print(f"Waiting {AD_DELAY_SECONDS} seconds before next AD.", flush=True)
+                    time.sleep(AD_DELAY_SECONDS)
                 if dt.datetime.now(dt.timezone.utc) >= end:
                     output("expired")
                     return
+                ad_attempted = True
                 details = oci.core.models.LaunchInstanceDetails(
                     availability_domain=ad, compartment_id=compartment,
                     display_name=name, shape=shape,
