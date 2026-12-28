@@ -11,7 +11,7 @@ REGION = "eu-frankfurt-1"
 NAME = "BTR-Server"
 TAG = "btr-arm-retry"
 NO_RETRY = oci.retry.NoneRetryStrategy()
-CYCLES = 4
+CYCLES = 3
 AD_DELAY_SECONDS = 15
 
 def output(value):
