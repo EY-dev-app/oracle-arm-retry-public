@@ -50,8 +50,7 @@ jobs:
                 echo "result=$result" >> "$GITHUB_OUTPUT"
                 exit 0 ;;
               rate_limited)
-                echo "Rate limited; cooling down for 30 minutes."
-                sleep 1800
+                echo "Rate limited; ending run immediately to avoid queueing."
                 break ;;
               retry)
                 break ;;
