@@ -1,5 +1,6 @@
 import datetime as dt
 import os
+import random
 import sys
 import time
 import uuid
@@ -12,7 +13,8 @@ NAME = "BTR-Server"
 TAG = "btr-arm-retry"
 NO_RETRY = oci.retry.NoneRetryStrategy()
 CYCLES = 3
-AD_DELAY_SECONDS = 15
+REQUEST_DELAY_MIN_SECONDS = 50
+REQUEST_DELAY_MAX_SECONDS = 60
 
 def output(value):
     with open(os.environ["GITHUB_OUTPUT"], "a") as f:
@@ -88,13 +90,9 @@ def main():
             if micro and micro_exists:
                 print("Micro already exists; skipping fallback.")
                 continue
-            if attempted and os.environ.get("DRY_RUN") != "true":
-                print("Waiting 120 seconds before next ARM profile.", flush=True)
-                time.sleep(120)
             if dt.datetime.now(dt.timezone.utc) >= end:
                 output("expired")
                 return
-            attempted = True
             shape = "VM.Standard.E2.1.Micro" if micro else SHAPE
             cpu, ram = (0.125, 1) if micro else profiles[index]
             name = "BTR-Micro" if micro else NAME
@@ -113,17 +111,17 @@ def main():
             if os.environ.get("DRY_RUN") == "true":
                 print("Dry run passed: selected profile, 50 GB balanced boot volume, existing Frankfurt network.")
                 continue
-            ad_attempted = False
             for ad in ads:
                 if micro and not any(s.shape == shape for s in all_pages(compute.list_shapes, compartment, availability_domain=ad, image_id=image.id)):
                     continue
-                if ad_attempted:
-                    print(f"Waiting {AD_DELAY_SECONDS} seconds before next AD.", flush=True)
-                    time.sleep(AD_DELAY_SECONDS)
+                if attempted:
+                    delay = random.randint(REQUEST_DELAY_MIN_SECONDS, REQUEST_DELAY_MAX_SECONDS)
+                    print(f"Waiting {delay} seconds before next launch attempt.", flush=True)
+                    time.sleep(delay)
                 if dt.datetime.now(dt.timezone.utc) >= end:
                     output("expired")
                     return
-                ad_attempted = True
+                attempted = True
                 details = oci.core.models.LaunchInstanceDetails(
                     availability_domain=ad, compartment_id=compartment,
                     display_name=name, shape=shape,
