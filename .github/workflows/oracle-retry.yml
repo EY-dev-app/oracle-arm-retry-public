@@ -35,7 +35,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          export RUN_DEADLINE=$(( $(date +%s) + 1500 ))
+          export RUN_DEADLINE=$(( $(date +%s) + 1620 ))
           while (( $(date +%s) < RUN_DEADLINE )); do
             tmp=$(mktemp)
             if ! GITHUB_OUTPUT="$tmp" python -u retry.py; then

@@ -15,6 +15,8 @@ NO_RETRY = oci.retry.NoneRetryStrategy()
 CYCLES = 3
 REQUEST_DELAY_MIN_SECONDS = 50
 REQUEST_DELAY_MAX_SECONDS = 60
+RATE_LIMIT_BACKOFF_SECONDS = 150
+RATE_LIMIT_MAX = 3
 
 def output(value):
     with open(os.environ["GITHUB_OUTPUT"], "a") as f:
@@ -81,6 +83,7 @@ def main():
     deadline = float(os.environ.get("RUN_DEADLINE") or time.time() + 1500)
     image_cache = {}
     attempted = False
+    rate_limits = 0
     for cycle in range(1, cycles + 1):
         if time.time() >= deadline:
             break
@@ -116,6 +119,10 @@ def main():
                     continue
                 if attempted:
                     delay = random.randint(REQUEST_DELAY_MIN_SECONDS, REQUEST_DELAY_MAX_SECONDS)
+                    # Stay inside the run window so the next 30-minute trigger is not queued.
+                    if time.time() + delay >= deadline:
+                        output("retry")
+                        return
                     print(f"Waiting {delay} seconds before next launch attempt.", flush=True)
                     time.sleep(delay)
                 if dt.datetime.now(dt.timezone.utc) >= end:
@@ -131,20 +138,30 @@ def main():
                     metadata={"ssh_authorized_keys": pubkey},
                     freeform_tags={"purpose": tag},
                     is_pv_encryption_in_transit_enabled=True)
-                try:
-                    response = compute.launch_instance(details, opc_retry_token=str(uuid.uuid4()), retry_strategy=NO_RETRY)
-                    print("Instance creation accepted:", response.data.lifecycle_state)
-                    output("retry" if micro else "success")
-                    return
-                except oci.exceptions.ServiceError as exc:
-                    if exc.status == 429:
-                        print("OCI rate limited; ending this run without further requests.")
-                        output("rate_limited")
+                token = str(uuid.uuid4())
+                while True:
+                    try:
+                        response = compute.launch_instance(details, opc_retry_token=token, retry_strategy=NO_RETRY)
+                        print("Instance creation accepted:", response.data.lifecycle_state)
+                        output("retry" if micro else "success")
                         return
-                    elif "out of host capacity" in exc.message.lower():
-                        print("AD", ads.index(ad) + 1, ": out of host capacity")
-                    else:
-                        raise
+                    except oci.exceptions.ServiceError as exc:
+                        if exc.status == 429:
+                            rate_limits += 1
+                            if rate_limits >= RATE_LIMIT_MAX or time.time() + RATE_LIMIT_BACKOFF_SECONDS >= deadline:
+                                print("OCI rate limited; ending this run without further requests.")
+                                output("rate_limited")
+                                return
+                            print(f"OCI rate limited ({rate_limits} of {RATE_LIMIT_MAX}); waiting {RATE_LIMIT_BACKOFF_SECONDS} seconds before retrying.", flush=True)
+                            time.sleep(RATE_LIMIT_BACKOFF_SECONDS)
+                            if dt.datetime.now(dt.timezone.utc) >= end:
+                                output("expired")
+                                return
+                        elif "out of host capacity" in exc.message.lower():
+                            print("AD", ads.index(ad) + 1, ": out of host capacity")
+                            break
+                        else:
+                            raise
 
     if os.environ.get("DRY_RUN") == "true":
         output("dry_run")
